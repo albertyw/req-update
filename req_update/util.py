@@ -180,23 +180,22 @@ class Util:
         """
         Given a version string, generate a list of next versions
         Assume the current version is semver or a series of incremented numbers
+        Bump each number by 1 or 2, also trying a trailing 1 instead of 0,
+        to tolerate skipped releases
         """
         # Parse the version string
         version_regex = re.compile(r"([0-9]+)")
         matches = version_regex.split(current)
+        number_indexes = [i for i, m in enumerate(matches) if m.isdigit()]
         versions: list[str] = []
-        i = len(matches) - 1
-        while i >= 0:
-            match = matches[i]
-            if match.isdigit():
-                next_version = "".join(
-                    matches[:i]
-                    + [str(int(match) + 1)]
-                    + matches[i + 1:],
-                )
-                versions.append(next_version)
-                matches[i] = "0"
-            i -= 1
+        for i in reversed(number_indexes):
+            for step in (1, 2):
+                bumped = matches[:i] + [str(int(matches[i]) + step)] + matches[i + 1:]
+                versions.append("".join(bumped))
+                if i != number_indexes[-1]:
+                    bumped[number_indexes[-1]] = "1"
+                    versions.append("".join(bumped))
+            matches[i] = "0"
         return versions
 
     def execute_shell(

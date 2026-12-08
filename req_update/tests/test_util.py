@@ -309,15 +309,40 @@ class TestGenerateNextVersions(unittest.TestCase):
 
     def test_generate_next_versions(self) -> None:
         tests: dict[str, list[str]] = {
-            '1.0.0': ['1.0.1', '1.1.0', '2.0.0'],
-            '1.2.3': ['1.2.4', '1.3.0', '2.0.0'],
-            '1.0.0-alpha': ['1.0.1-alpha', '1.1.0-alpha', '2.0.0-alpha'],
+            '1.0.0': [
+                '1.0.1', '1.0.2',
+                '1.1.0', '1.1.1', '1.2.0', '1.2.1',
+                '2.0.0', '2.0.1', '3.0.0', '3.0.1',
+            ],
+            '1.2.3': [
+                '1.2.4', '1.2.5',
+                '1.3.0', '1.3.1', '1.4.0', '1.4.1',
+                '2.0.0', '2.0.1', '3.0.0', '3.0.1',
+            ],
+            '1.0.0-alpha': [
+                '1.0.1-alpha', '1.0.2-alpha',
+                '1.1.0-alpha', '1.1.1-alpha', '1.2.0-alpha', '1.2.1-alpha',
+                '2.0.0-alpha', '2.0.1-alpha', '3.0.0-alpha', '3.0.1-alpha',
+            ],
             '1.0.0-alpha.1': [
-                '1.0.0-alpha.2', '1.0.1-alpha.0',
-                '1.1.0-alpha.0', '2.0.0-alpha.0',
+                '1.0.0-alpha.2', '1.0.0-alpha.3',
+                '1.0.1-alpha.0', '1.0.1-alpha.1',
+                '1.0.2-alpha.0', '1.0.2-alpha.1',
+                '1.1.0-alpha.0', '1.1.0-alpha.1',
+                '1.2.0-alpha.0', '1.2.0-alpha.1',
+                '2.0.0-alpha.0', '2.0.0-alpha.1',
+                '3.0.0-alpha.0', '3.0.0-alpha.1',
+            ],
+            'v2.12.0-alpine': [
+                'v2.12.1-alpine', 'v2.12.2-alpine',
+                'v2.13.0-alpine', 'v2.13.1-alpine',
+                'v2.14.0-alpine', 'v2.14.1-alpine',
+                'v3.0.0-alpine', 'v3.0.1-alpine',
+                'v4.0.0-alpine', 'v4.0.1-alpine',
             ],
             'satantime/puppeteer-node:23-bookworm-slim': [
                 'satantime/puppeteer-node:24-bookworm-slim',
+                'satantime/puppeteer-node:25-bookworm-slim',
             ],
         }
         for version, next_versions in tests.items():
