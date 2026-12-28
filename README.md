@@ -39,7 +39,11 @@ options:
 ## Features
 
  - Update python dependencies in `requirements*.txt` pip.
- - Update go dependencies in `go.mod` and `go.sum` with go modules.
+ - Update Go dependencies in `go.mod` and `go.sum`. With Go 1.21 or newer,
+   also upgrade the minimum Go version in `go.mod`. By default, `go get`
+   selects the latest release. If `GOTOOLCHAIN` disables automatic downloads,
+   the updater targets the active Go release. Add `// req-update: ignore` to
+   the `go` line to skip this explicit upgrade.
  - Update node dependencies in `package-lock.json` with npm.
  - Update git submodules in `.gitmodules` with git.
  - Integrates with git, creating a branch with one commit per updated dependency
