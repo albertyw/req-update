@@ -146,6 +146,59 @@ class TestAttemptUpdateImage(BaseTest):
         self.assertFalse(self.mock_find_updated_version.called)
 
 
+class TestHashPin(BaseTest):
+    OLD_HASH = 'sha256:' + '3a' * 32
+    NEW_HASH = 'sha256:' + '4b' * 32
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.mock_warn = MagicMock()
+        setattr(self.docker.util, 'warn', self.mock_warn)
+        # Version "3" also matches the start of the hash in "sha256:3a..."
+        self.line = 'FROM debian:3@%s AS base' % self.OLD_HASH
+
+    def set_tag(self, tag: dict[str, str]) -> None:
+        def side_effect(url: str, params: dict[str, str]) -> dict[str, str]:
+            if url.endswith('/library/debian/tags/4'):
+                return tag
+            raise util.HTTPError(url, 404, 'Not Found', None, None)
+        self.mock_request.side_effect = side_effect
+
+    def test_updates_version_and_hash(self) -> None:
+        self.set_tag({'digest': self.NEW_HASH})
+        new_line, dependency, version = self.docker.attempt_update_image(self.line)
+        self.assertEqual(new_line, 'FROM debian:4@%s AS base' % self.NEW_HASH)
+        self.assertEqual(dependency, 'debian')
+        self.assertEqual(version, '4')
+
+    def test_keeps_line_without_new_hash(self) -> None:
+        self.set_tag({})
+        new_line, _, version = self.docker.attempt_update_image(self.line)
+        self.assertEqual(new_line, self.line)
+        self.assertEqual(version, '')
+        self.assertTrue(self.mock_warn.called)
+
+    def test_keeps_line_on_hash_error(self) -> None:
+        self.docker.known_versions['debian'] = '5'
+        self.set_tag({})
+        new_line, _, version = self.docker.attempt_update_image(self.line)
+        self.assertEqual(new_line, self.line)
+        self.assertEqual(version, '')
+
+    def test_keeps_line_without_update(self) -> None:
+        self.mock_request.side_effect = util.HTTPError('url', 404, 'msg', None, None)
+        new_line, _, version = self.docker.attempt_update_image(self.line)
+        self.assertEqual(new_line, self.line)
+        self.assertEqual(version, '')
+        self.assertFalse(self.mock_warn.called)
+
+    def test_skips_hash_without_version(self) -> None:
+        line = 'FROM debian@%s' % self.OLD_HASH
+        new_line, dependency, version = self.docker.attempt_update_image(line)
+        self.assertEqual((new_line, dependency, version), (line, 'debian', ''))
+        self.assertFalse(self.mock_request.called)
+
+
 class TestFindUpdatedVersion(BaseTest):
     def setUp(self) -> None:
         super().setUp()
