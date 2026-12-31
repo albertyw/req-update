@@ -11,10 +11,17 @@ from req_update.util import Updater, Util, IGNORE_UPDATE_COMMENT
 
 PYPROJECT = 'pyproject'
 REQUIREMENTS = 'requirements'
-PYTHON_PACKAGE_NAME_REGEX = r'(?P<name>[a-zA-Z0-9\-_]+)'
-PYTHON_PACKAGE_OPERATOR_REGEX = r'(?P<operator>[<=>]+)'
-PYTHON_PACKAGE_VERSION_REGEX = r'(?P<version>(\d+!)?(\d+)(\.\d+)+([\.\-\_])?((a(lpha)?|b(eta)?|c|r(c|ev)?|pre(view)?)\d*)?(\.?(post|dev)\d*)?)'  # noqa
-PYTHON_PACKAGE_SPACER_REGEX = r'(?P<spacer>(,?[ ]+\#)?)'
+PYTHON_PACKAGE_NAME_REGEX = (
+    r'(?P<name>[a-zA-Z0-9\-_]+)'
+    r'(?P<extras>\[\s*[\w.-]+(?:\s*,\s*[\w.-]+)*\s*\])?'
+)
+PYTHON_PACKAGE_OPERATOR_REGEX = r'(?P<operator>~=|[<=>]+)'
+PYTHON_PACKAGE_VERSION_REGEX = (
+    r'(?P<version>(\d+!)?(\d+)(\.\d+)*([\.\-\_])?'
+    r'((a(lpha)?|b(eta)?|c|r(c|ev)?|pre(view)?)\d*)?'
+    r'(\.?(post|dev)\d*)?)(?=$|[\s,;"#])'
+)
+PYTHON_PACKAGE_SPACER_REGEX = r'(?P<spacer>,?(?:[ ]+\#)?)'
 PYPROJECT_OPTIONAL_DEPS_REGEX = re.compile(r'^([a-zA-Z0-9_]+) = \[')
 PYTHON_REQUIREMENTS_LINE_REGEX = re.compile('^%s%s%s%s' % (
     PYTHON_PACKAGE_NAME_REGEX,
@@ -185,16 +192,18 @@ class Python(Updater):
             old_version = match.group('version')
             old_spacer = match.group('spacer')
             if file_type == PYPROJECT:
-                old_spacer = ',' + old_spacer[1:]
+                old_spacer = ',' + old_spacer.removeprefix(',')
             if file_type == REQUIREMENTS:
                 new_line = line_regex.sub(
-                    r'\g<1>\g<2>%s%s' % (version, old_spacer),
+                    r'\g<name>\g<extras>\g<operator>%s%s'
+                    % (version, old_spacer),
                     line,
                 )
             elif file_type == PYPROJECT:
                 new_line = line_regex.sub(
-                    r'"\g<1>\g<2>%s"%s' % (version, old_spacer),
-                    line,
+                    r'"\g<name>\g<extras>\g<operator>%s"%s'
+                    % (version, old_spacer),
+                    line, count=1,
                 )
             if line == new_line:
                 continue
@@ -210,7 +219,10 @@ class Python(Updater):
         for i, line in enumerate(lines):
             if '#' not in line:
                 continue
-            if line_regex.search(line) is None:
+            # Only align comments directly following the pin. A marker
+            # between the version and the comment cannot be padded away.
+            match = line_regex.search(line)
+            if not match or '#' not in match.group('spacer'):
                 continue
             new_line = line
             while new_line.find('#') != comment_alignment:
@@ -266,7 +278,7 @@ class Python(Updater):
             if not match:
                 continue
             length += match.start() # Account for indentation
-            length += len(match.group(1) + match.group(2) + match.group(3))
+            length += match.end('version') - match.start('name')
             if length > max_length:
                 max_length = length
         alignment = max_length
