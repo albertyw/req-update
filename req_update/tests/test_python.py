@@ -254,6 +254,59 @@ class TestWriteDependencyUpdate(unittest.TestCase):
         python.REQUIREMENTS_FILES = self.original_reqfiles
         python.PYPROJECT_FILES = self.original_pyprojectfiles
 
+    @patch.object(util.Util, 'check_major_version_update')
+    def test_requirement_pin_formats(self, check_version: MagicMock) -> None:
+        cases = [
+            ('urllib3', 'urllib3~=', '1.26.0', '2.0.0'),
+            ('requests', 'requests[security]==', '2.31.0', '2.32.0'),
+            ('six', 'six==', '1', '1.16.0'),
+        ]
+        for name, prefix, old, new in cases:
+            for file_type, template in [
+                (python.REQUIREMENTS, '{}\n'),
+                (python.PYPROJECT, '    "{}",\n'),
+            ]:
+                with self.subTest(name=name, file_type=file_type):
+                    lines = [template.format(prefix + old)]
+                    updated = self.python.write_dependency_update_lines(
+                        name, new, lines, file_type,
+                    )
+                    self.assertTrue(updated)
+                    self.assertEqual(lines, [template.format(prefix + new)])
+                    check_version.assert_called_with(name, old, new)
+
+    def test_extras_comment_alignment(self) -> None:
+        lines = ['requests[security,socks]~=2.31.0 # client\n']
+        self.python.write_dependency_update_lines(
+            'requests', '2.32.0', lines, python.REQUIREMENTS,
+        )
+        self.assertEqual(
+            lines, ['requests[security,socks]~=2.32.0        # client\n'],
+        )
+
+    def test_single_version_with_marker(self) -> None:
+        suffix = '; python_version < "3.12"  # legacy\n'
+        lines = ['six==1' + suffix]
+        self.python.write_dependency_update_lines(
+            'six', '1.16.0', lines, python.REQUIREMENTS,
+        )
+        self.assertEqual(lines, ['six==1.16.0' + suffix])
+
+    def test_pyproject_adjacent_pin(self) -> None:
+        lines = ['    "six==1", "other==4.0",\n']
+        self.python.write_dependency_update_lines(
+            'six', '1.16.0', lines, python.PYPROJECT,
+        )
+        self.assertEqual(lines, ['    "six==1.16.0", "other==4.0",\n'])
+
+    def test_skip_wildcard_pin(self) -> None:
+        lines = ['six==1.*\n']
+        updated = self.python.write_dependency_update_lines(
+            'six', '1.16.0', lines, python.REQUIREMENTS,
+        )
+        self.assertFalse(updated)
+        self.assertEqual(lines, ['six==1.*\n'])
+
     def test_write_dependency_update_no_comment(self) -> None:
         with open(self.tempfile_requirements.name, 'w') as handle:
             handle.write('abcd==0.0.1\nvarsnap==1.0.0')
