@@ -3,7 +3,10 @@ import os
 import re
 import subprocess
 
-from req_update.util import IGNORE_UPDATE_COMMENT, Updater
+from req_update.util import Updater
+
+
+UPDATE_GO_VERSION_COMMENT = 'req-update: go-version'
 
 
 class Go(Updater):
@@ -31,7 +34,7 @@ class Go(Updater):
             directive = next(
                 (line for line in go_mod if re.match(r'\s*go\s+', line)), '',
             )
-        if not directive or IGNORE_UPDATE_COMMENT in directive:
+        if UPDATE_GO_VERSION_COMMENT not in directive:
             return None
         if toolchain == 'auto' or toolchain.endswith('+auto'):
             return 'go'

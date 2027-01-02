@@ -56,7 +56,9 @@ class TestUpdateInstallDependencies(unittest.TestCase):
         self.mock_log = MagicMock()
         setattr(self.go.util, '_log', self.mock_log)
 
-    @patch('builtins.open', mock_open(read_data='module example.org/app\n\ngo 1.21\n'))
+    @patch('builtins.open', mock_open(
+        read_data='module example.org/app\n\ngo 1.21 // req-update: go-version\n',
+    ))
     def test_update_clean(self) -> None:
         self.mock_clean.return_value = True
         updated = self.go.update_dependencies()
@@ -68,7 +70,7 @@ class TestUpdateInstallDependencies(unittest.TestCase):
         ])
         self.assertTrue(self.mock_log.called)
 
-    @patch('builtins.open', mock_open(read_data='go 1.20\n'))
+    @patch('builtins.open', mock_open(read_data='go 1.20 // req-update: go-version\n'))
     def test_update_changed(self) -> None:
         self.mock_execute_shell.return_value.stdout = 'go1.22.0+auto\n'
         self.mock_clean.return_value = False
@@ -89,8 +91,8 @@ class TestUpdateInstallDependencies(unittest.TestCase):
             call(['go', 'mod', 'tidy'], False),
         ])
 
-    @patch('builtins.open', mock_open(read_data='go\t1.22 // req-update: ignore\n'))
-    def test_ignore_go_version(self) -> None:
+    @patch('builtins.open', mock_open(read_data='go\t1.22\n'))
+    def test_go_version_not_updated_by_default(self) -> None:
         self.go.update_dependencies()
         self.mock_execute_shell.assert_has_calls([
             call(['go', 'get', '-u', 'all'], False),
@@ -101,7 +103,7 @@ class TestUpdateInstallDependencies(unittest.TestCase):
     def test_no_go_directive(self) -> None:
         self.assertIsNone(self.go.go_version_target())
 
-    @patch('builtins.open', mock_open(read_data='go 1.20\n'))
+    @patch('builtins.open', mock_open(read_data='go 1.20 // req-update: go-version\n'))
     def test_restricted_toolchain(self) -> None:
         self.mock_execute_shell.side_effect = [
             MagicMock(stdout='local\n'), MagicMock(stdout='go1.21.13\n'),
@@ -109,7 +111,7 @@ class TestUpdateInstallDependencies(unittest.TestCase):
         self.assertEqual(self.go.go_version_target(), 'go@1.21.13')
         self.mock_execute_shell.assert_called_with(['go', 'env', 'GOVERSION'], True)
 
-    @patch('builtins.open', mock_open(read_data='go 1.20\n'))
+    @patch('builtins.open', mock_open(read_data='go 1.20 // req-update: go-version\n'))
     def test_unreleased_toolchain(self) -> None:
         self.mock_execute_shell.side_effect = [
             MagicMock(stdout='path\n'), MagicMock(stdout='go1.22rc1\n'),
