@@ -10,6 +10,7 @@ class Docker(Updater):
     UPDATE_FILE = re.compile(r'(^|/)Dockerfile$')
     LINE_HEADERS = ['FROM']
     DEPENDENCY_VERSION_SEPARATOR = ':'
+    HASH_PIN = re.compile(r'@(sha256:[0-9a-f]{64})$')
 
     def __init__(self, util: Util) -> None:
         super().__init__(util)
@@ -72,12 +73,24 @@ class Docker(Updater):
                 break
         else:
             return line, '', ''
+        pinned_image = base_image
+        base_image = self.HASH_PIN.sub('', pinned_image)
         if base_image.count(self.DEPENDENCY_VERSION_SEPARATOR) != 1:
             return line, base_image, ''
         dependency = base_image.split(self.DEPENDENCY_VERSION_SEPARATOR)[0]
         version = base_image.split(self.DEPENDENCY_VERSION_SEPARATOR)[1]
         new_version = self.find_updated_version(dependency, version)
-        if new_version:
+        if new_version and base_image != pinned_image:
+            new_hash = self.find_image_hash(dependency, new_version)
+            if not new_hash:
+                self.util.warn(
+                    'Cannot update %s to %s because its hash was not found' %
+                        (dependency, new_version),
+                )
+                return line, dependency, ''
+            new_image = '%s:%s@%s' % (dependency, new_version, new_hash)
+            line = line.replace(pinned_image, new_image)
+        elif new_version:
             line = line.replace(
                 self.DEPENDENCY_VERSION_SEPARATOR + version,
                 self.DEPENDENCY_VERSION_SEPARATOR + new_version,
@@ -107,6 +120,18 @@ class Docker(Updater):
                     (dependency, original_version, new_version),
             )
             return new_version
+
+    def find_image_hash(self, dependency: str, version: str) -> str:
+        """Return the hash that an image tag points to, or an empty string"""
+        namespace, dependency_name = self._split_dependency(dependency)
+        url = self._tag_url(namespace, dependency_name, version)
+        try:
+            tag = self.util.cached_request(url, {})
+        except HTTPError as e:
+            self.util.debug('Cannot read image hash: %s' % e)
+            return ''
+        # Tag-level digest, which covers every architecture of the image
+        return str(tag.get('digest') or '')
 
     @staticmethod
     def _split_dependency(dependency: str) -> tuple[str, str]:

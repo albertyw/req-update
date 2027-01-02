@@ -35,6 +35,16 @@ class TestAttemptUpdateImage(unittest.TestCase):
         self.assertEqual(dependency, 'python')
         self.assertEqual(version, '3.14')
 
+    def test_updates_hash_pin(self) -> None:
+        self.mock_find_updated_version.return_value = '3.14'
+        new_hash = 'sha256:' + 'b' * 64
+        setattr(self.drone, 'find_image_hash', MagicMock(return_value=new_hash))
+        line = '    image: python:3.10@sha256:' + 'a' * 64
+        new_line, dependency, version = self.drone.attempt_update_image(line)
+        self.assertEqual(new_line, '    image: python:3.14@' + new_hash)
+        self.assertEqual(dependency, 'python')
+        self.assertEqual(version, '3.14')
+
     def test_discards_other(self) -> None:
         line = '    commands:'
         new_line, dependency, version = self.drone.attempt_update_image(line)
