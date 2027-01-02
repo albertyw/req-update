@@ -90,12 +90,7 @@ class Docker(Updater):
             return ''
         new_version = self.known_versions.get(dependency, '')
         if not new_version:
-            if dependency.count('/') == 1:
-                namespace = dependency.split('/', maxsplit=1)[0]
-                dependency_name = dependency.split('/')[1]
-            else:
-                namespace = 'library'
-                dependency_name = dependency
+            namespace, dependency_name = self._split_dependency(dependency)
             new_version = self._check_new_versions(
                 namespace, dependency_name, original_version,
             )
@@ -113,20 +108,32 @@ class Docker(Updater):
             )
             return new_version
 
+    @staticmethod
+    def _split_dependency(dependency: str) -> tuple[str, str]:
+        """Split an image name into its docker hub namespace and repository"""
+        if dependency.count('/') == 1:
+            namespace, dependency_name = dependency.split('/')
+            return namespace, dependency_name
+        return 'library', dependency
+
+    @staticmethod
+    def _tag_url(namespace: str, dependency_name: str, version: str) -> str:
+        # Both seem to work:
+        # https://registry.hub.docker.com/api/content/v1/repositories/public/library/debian/tags
+        # https://hub.docker.com/v2/repositories/library/debian/tags
+        # Documentation: https://docs.docker.com/reference/api/hub/latest/#tag/repositories/paths/
+        return (
+            'https://hub.docker.com/'
+            'v2/repositories/%s/%s/tags/%s'
+            % (namespace, dependency_name, version)
+        )
+
     def _check_new_versions(
         self, namespace: str, dependency_name: str, version: str,
     ) -> str:
         new_versions = self.util.generate_next_versions(version)
         for new_version in new_versions:
-            # Both seem to work:
-            # https://registry.hub.docker.com/api/content/v1/repositories/public/library/debian/tags
-            # https://hub.docker.com/v2/repositories/library/debian/tags
-            # Documentation: https://docs.docker.com/reference/api/hub/latest/#tag/repositories/paths/
-            url = (
-                'https://hub.docker.com/'
-                'v2/repositories/%s/%s/tags/%s'
-                % (namespace, dependency_name, new_version)
-            )
+            url = self._tag_url(namespace, dependency_name, new_version)
             try:
                 self.util.cached_request(url, {})
             except HTTPError as e:
